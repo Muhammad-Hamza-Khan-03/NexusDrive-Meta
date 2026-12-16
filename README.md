@@ -4,7 +4,7 @@
 
 ---
 
-[Portfolio case study](https://hamza-khan-portfolio.hamzakhan102003.chatgpt.site/projects/nexusdrive/) · [Recorded model metrics](https://github.com/Muhammad-Hamza-Khan-03/NexusDrive/blob/main/model_metadata.json)
+[Portfolio case study](https://muhammadhamzakhan.vercel.app/projects/nexusdrive/) · [Recorded model metrics](https://github.com/Muhammad-Hamza-Khan-03/NexusDrive/blob/main/model_metadata.json)
 
 ## Repository Ecosystem
 
