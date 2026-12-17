@@ -1,6 +1,8 @@
 # 🚚 NexusDrive — Intelligent Delivery ETA & Risk Analytics Platform
 
-> **Modular AI system** for real-time **delivery ETA prediction**, **delay risk classification**, and **data-driven logistics optimization**, powered by **Airflow**, **FastAPI**, **MLflow**, and **React + Vite**.
+> System map for a delivery ETA and delay-risk prototype: Airflow/MinIO/PostgreSQL data pipeline, FastAPI/Redis model-serving service with local MLflow tracking, and a React/Vite frontend. Component READMEs document setup and verification separately.
+
+The component diagram describes a development architecture, not a verified live production deployment. For the current serving contract, follow `POST /predict` in NexusDrive's `main.py`.
 
 ---
 
