@@ -1,127 +1,81 @@
-# 🚚 NexusDrive — Intelligent Delivery ETA & Risk Analytics Platform
+# NexusDrive: end-to-end delivery ETA prediction system (overview)
 
-> System map for a delivery ETA and delay-risk prototype: Airflow/MinIO/PostgreSQL data pipeline, FastAPI/Redis model-serving service with local MLflow tracking, and a React/Vite frontend. Component READMEs document setup and verification separately.
+NexusDrive predicts how long a last-mile delivery will take and whether it will be late. This repository is the overview: it explains how the three code repositories fit together. The system has an Apache Airflow ETL pipeline that builds the training data, a FastAPI service that serves two LightGBM models with Redis caching and MLflow tracking, and a React dashboard that calls the API. It is a working prototype built by one developer.
 
-The component diagram describes a development architecture, not a verified live production deployment. For the current serving contract, follow `POST /predict` in NexusDrive's `main.py`.
+**Topics:** machine learning system design · MLOps · data engineering · Apache Airflow · MinIO · FastAPI · LightGBM · MLflow · Redis · React · TypeScript · Docker · logistics
 
----
+## Repositories
 
-[Portfolio case study](https://muhammadhamzakhan.vercel.app/projects/nexusdrive/) · [Recorded model metrics](https://github.com/Muhammad-Hamza-Khan-03/NexusDrive/blob/main/model_metadata.json)
+| Part | What it does | Repository |
+|---|---|---|
+| Data pipeline | Airflow DAG: downloads delivery and weather CSVs from MinIO, enriches them per city, writes one training CSV | [NexusDrive-ETL-pipeline-Airflow](https://github.com/Muhammad-Hamza-Khan-03/NexusDrive-ETL-pipeline-Airflow) |
+| Models and API | Trains XGBoost and LightGBM, keeps LightGBM, serves `POST /predict` with FastAPI, Redis and MLflow | [NexusDrive](https://github.com/Muhammad-Hamza-Khan-03/NexusDrive) |
+| Dashboard | React, TypeScript and Vite page: pick a route, see the ETA and a delay flag | [NexusDrive-Web-frontend](https://github.com/Muhammad-Hamza-Khan-03/NexusDrive-Web-frontend) |
 
-## Repository Ecosystem
+## Architecture
 
-| Component | Description | Repository |
-|------------|-------------|-------------|
-| 🧩 **ETL Pipeline** | Airflow-based data ingestion & enrichment pipeline. | [NexusDrive-ETL-pipeline-Airflow](https://github.com/Muhammad-Hamza-Khan-03/NexusDrive-ETL-pipeline-Airflow) |
-| 🤖 **Model Training & FastAPI Service** | ML pipelines for ETA & delay prediction, served via FastAPI microservice. | [NexusDrive](https://github.com/Muhammad-Hamza-Khan-03/NexusDrive) |
-| 💻 **Frontend Dashboard** | Vite + React-based analytics dashboard with live data visualization. | [NexusDrive-Web-frontend](https://github.com/Muhammad-Hamza-Khan-03/NexusDrive-Web-frontend) |
-
----
-
-## System Architecture
-
-Data Sources → ETL (Airflow) → Clean Data → Model + API (FastAPI) → Predictions → Frontend (React + Vite)
-
-## ⚙️ Tech Stack Overview
-
-| Layer       | Technologies                                      |
-|-------------|--------------------------------------------------|
-| **ETL**     | Apache Airflow, Pandas, S3/MinIO, PostgreSQL     |
-| **Model API** | FastAPI, Scikit-learn, Redis, MLflow, Docker    |
-| **Frontend** | React, TypeScript, Vite, Tailwind CSS, ShadCN UI |
-| **Deployment** | Docker, Docker Compose, Cloudflare Pages       |
-
----
-
-## End-to-End Workflow
-
-### Data Ingestion (ETL):
-- Airflow fetches and aligns Delivery, Weather, and Traffic data.
-- Enriched datasets stored in PostgreSQL.
-
-### Model Training & Serving (ML + API):
-- Regression model predicts ETA.
-- Classification model predicts delay risk.
-- MLflow tracks all model versions and metrics.
-- FastAPI serves models via `/predict_eta` and `/classify_delay`.
-
-### Frontend Visualization:
-- React dashboard connects to FastAPI endpoints.
-- Displays real-time predictions, historical trends, and risk analytics.
-
----
-
-## Dockerized Components
-
-| Service          | Description                                  | Command                                   |
-|-------------------|----------------------------------------------|-------------------------------------------|
-| **ETL Container** | Airflow scheduler, webserver, and workers.   | `docker-compose up` (in ETL repo)        |
-| **API Container** | FastAPI + Redis microservice.               | `docker-compose up` (in NexusDrive repo) |
-| **Frontend**      | Vite static build (deployed on Cloudflare). | `npm run build / deploy`                 |
-
----
-
-##  How Components Interact
-
-| Step | Action                                                                 |
-|------|------------------------------------------------------------------------|
-| 1    | ETL pipeline extracts data → transforms → loads into PostgreSQL        |
-| 2    | Model service consumes cleaned data → trains → exports models          |
-| 3    | API exposes prediction endpoints for ETA & delay                       |
-| 4    | Frontend consumes these APIs → visualizes predictions & risks          |
-| 5    | Redis caches repeat queries → improves latency                         |
-| 6    | MLflow monitors model metrics & experiments                            |
-
----
-
-##  Quick Setup (for Multi-Repo Users)
-
-```bash
-# Clone all NexusDrive modules
-git clone https://github.com/Muhammad-Hamza-Khan-03/NexusDrive-ETL-pipeline-Airflow
-git clone https://github.com/Muhammad-Hamza-Khan-03/NexusDrive
-git clone https://github.com/Muhammad-Hamza-Khan-03/NexusDrive-Web-frontend
+```mermaid
+flowchart LR
+  subgraph ETL["NexusDrive-ETL-pipeline-Airflow"]
+    minio[("MinIO<br/>raw CSVs")] --> dag["Airflow DAG<br/>enrich per city"] --> out[("MinIO<br/>combined CSV")]
+  end
+  subgraph ML["NexusDrive"]
+    train["train_model.py<br/>XGBoost vs LightGBM"] --> models[("models/*.pkl")]
+    train --> mlflow[("MLflow")]
+    models --> api["FastAPI<br/>POST /predict"]
+    api <--> redis[("Redis cache")]
+  end
+  subgraph FE["NexusDrive-Web-frontend"]
+    ui["React dashboard"]
+  end
+  out -. "offline, manual step" .-> train
+  meteo[("Open-Meteo<br/>live weather")] --> ui
+  ui -->|JSON request| api
+  api -->|ETA + delay flag| ui
 ```
 
-Each module has its own `README.md` with setup and Docker instructions.  
-Follow them sequentially:
-1. Start the ETL pipeline.
-2. Run the Model & FastAPI container.
-3. Launch the Frontend dashboard.
+The dotted line matters: the pipeline output is not automatically fed into training. The two are separate steps, run by hand.
 
----
+## How a prediction flows
 
-## 🌍 Integration Diagram (High-Level Data Flow)
+1. The dashboard user picks a start and destination in Lahore, a traffic level and an area type.
+2. The browser fetches live weather for the destination from Open-Meteo and turns it into the same weather label the model was trained with.
+3. The dashboard sends one JSON request to `POST /predict`.
+4. The API validates it with Pydantic, checks Redis, and on a miss runs both LightGBM pipelines.
+5. The dashboard shows the ETA and "On track" or "Delay likely".
 
-Data Sources → ETL (Airflow) → Clean Data → Model + API (FastAPI) → Predictions → Frontend (React + Vite)
+## Tech stack
 
-## Example Use Case
+| Layer | Tools |
+|---|---|
+| Data pipeline | Apache Airflow 3 (CeleryExecutor), MinIO (S3 API), pandas, PostgreSQL and Redis for Airflow itself |
+| Machine learning | LightGBM, XGBoost, scikit-learn pipelines, MLflow |
+| API | Python 3.11, FastAPI, Pydantic, Redis |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS |
+| Delivery | Docker, Docker Compose, GitHub Actions |
 
-- A logistics company wants to predict ETA for each delivery.
-- The ETL system automatically enriches the data with weather & traffic.
-- The FastAPI service returns ETA and delay risk predictions.
-- The React dashboard visualizes performance metrics, risk heatmaps, and delivery analytics in real time.
+## Recorded model results
 
----
+Training run of 8 September 2025: ETA regression MAE 0.94, RMSE 1.31, R² 0.45; delay classification accuracy 79.7%, ROC AUC 0.91. Error units, split and baseline were not recorded. Details in the [model API README](https://github.com/Muhammad-Hamza-Khan-03/NexusDrive#recorded-results).
 
-## 🔗 Related Repositories
+## Run the whole system
 
-- **ETL Pipeline**: [NexusDrive-ETL-pipeline-Airflow](https://github.com/Muhammad-Hamza-Khan-03/NexusDrive-ETL-pipeline-Airflow)
-- **Model & API Service**: [NexusDrive](https://github.com/Muhammad-Hamza-Khan-03/NexusDrive)
-- **Frontend Dashboard**: [NexusDrive-Web-frontend](https://github.com/Muhammad-Hamza-Khan-03/NexusDrive-Web-frontend)
+```bash
+git clone https://github.com/Muhammad-Hamza-Khan-03/NexusDrive
+git clone https://github.com/Muhammad-Hamza-Khan-03/NexusDrive-Web-frontend
 
----
+cd NexusDrive && docker-compose up --build          # API on :8000
+cd ../NexusDrive-Web-frontend && npm install && npm run dev   # dashboard on :3000
+```
 
-## 🧑‍💻 Author
+The API ships with trained model files, so the pipeline is only needed to rebuild the training data. Its setup is in the [ETL README](https://github.com/Muhammad-Hamza-Khan-03/NexusDrive-ETL-pipeline-Airflow#run-it-locally).
 
-**Hamza Khan**  
-AI & Full-Stack Engineer | MLOps Enthusiast  
-📧 hamzakhan102003@gmail.com  
+## Limits
 
-🌐 [LinkedIn](https://www.linkedin.com/in/muhammadhamzakhan/)
+- Trained on Chinese and Amazon delivery data; the Lahore routes are illustrative.
+- Useful only for short urban routes (about 25 km or less).
+- Prototype only: no authentication, rate limiting or monitoring, and no production deployment.
 
----
+## Author
 
-⭐ **Support**  
-If you find NexusDrive helpful, please ⭐ star the repositories and share your feedback!  
-Together we can build smarter, more efficient delivery systems.
+Muhammad Hamza Khan, Full-Stack AI Engineer, Lahore, Pakistan · [Portfolio](https://muhammadhamzakhan.vercel.app/) · [LinkedIn](https://www.linkedin.com/in/muhammadhamzakhan/) · [GitHub](https://github.com/Muhammad-Hamza-Khan-03)
